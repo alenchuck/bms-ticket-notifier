@@ -22,7 +22,7 @@ import requests
 CONFIG = {
     "url": os.getenv(
         "BMS_URL",
-        "https://in.bookmyshow.com/movies/koch/seat-layout/ET00526481/NTTR/23132/20261211"
+        "https://in.bookmyshow.com/movies/koch/seat-layout/ET00526481/CETA/27732/20261211"
     ),
     "dates": os.getenv("BMS_DATES", ""),          # comma-separated YYYYMMDD, empty = from URL
     "theatre": os.getenv("BMS_THEATRE", "CETA,NTTR"),  # venue names or codes, comma-separated
