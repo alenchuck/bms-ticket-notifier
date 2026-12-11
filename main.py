@@ -25,7 +25,7 @@ CONFIG = {
         "https://in.bookmyshow.com/movies/koch/seat-layout/ET00526481/NTTR/23132/20261211"
     ),
     "dates": os.getenv("BMS_DATES", ""),          # comma-separated YYYYMMDD, empty = from URL
-    "theatre": os.getenv("BMS_THEATRE", ""),       # substring filter, empty = all
+    "theatre": os.getenv("BMS_THEATRE", "CETA,NTTR"),  # venue names or codes, comma-separated
     "time_period": os.getenv("BMS_TIME", ""),      # e.g. "evening,night", empty = all
 }
 
@@ -291,7 +291,8 @@ def filter_shows(shows, theatre_filter, time_periods, date_codes):
         # Theatre filter
         if kws:
             name_lower = s.venue_name.lower()
-            if not any(k in name_lower for k in kws):
+            code_lower = s.venue_code.lower()
+            if not any(k in name_lower or k == code_lower for k in kws):
                 continue
 
         # Date filter
@@ -613,8 +614,6 @@ def main():
     if old_state:
         changes = detect_changes(old_state, new_state)
 
-    save_state(new_state)
-
     if changes:
         print(f"\n  ⚡ {len(changes)} change(s) detected:")
         for c in changes:
@@ -625,6 +624,10 @@ def main():
         )
     else:
         print("  ✅ No changes since last check.")
+
+    # Persist only after notifications succeed. Otherwise the next run must
+    # compare against the last successfully processed state and retry the alert.
+    save_state(new_state)
 
     # Print current status
     print(f"\n  Current status ({len(filtered)} shows):")
