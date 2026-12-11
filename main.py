@@ -22,7 +22,7 @@ import requests
 CONFIG = {
     "url": os.getenv(
         "BMS_URL",
-        "https://in.bookmyshow.com/movies/chennai/dhurandhar-the-revenge/buytickets/ET00478890"
+        "https://in.bookmyshow.com/movies/koch/seat-layout/ET00526481/NTTR/23132/20261211"
     ),
     "dates": os.getenv("BMS_DATES", ""),          # comma-separated YYYYMMDD, empty = from URL
     "theatre": os.getenv("BMS_THEATRE", ""),       # substring filter, empty = all
@@ -31,7 +31,7 @@ CONFIG = {
 
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 RESEND_TO_EMAIL = os.getenv("RESEND_TO_EMAIL", "")
-RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "aviiciii@resend.dev")
+RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")
 
 STATE_FILE = "bms_state.json"
 
@@ -69,6 +69,8 @@ REGION_MAP = {
     "kolkata":    ("KOLK",   "kolkata",    "22.573", "88.364", "tun"),
     "pune":       ("PUNE",   "pune",       "18.520", "73.856", "te2"),
     "kochi":      ("KOCH",   "kochi",      "9.932",  "76.267", "t9z"),
+    "koch":       ("KOCH",   "kochi",      "9.932",  "76.267", "t9z"),
+    "cochin":     ("KOCH",   "kochi",      "9.932",  "76.267", "t9z"),
 }
 
 
@@ -170,13 +172,23 @@ def fetch_bms(event_code, date_code, region_code, region_slug,
     }
     try:
         resp = requests.get(API_URL, headers=headers,
-                            params=params, timeout=15)
-        if resp.status_code == 200:
+                            params=params, timeout=20)
+        if resp.status_code != 200:
+            detail = resp.text[:300].replace("\\n", " ").strip()
+            raise RuntimeError(
+                f"BookMyShow API returned HTTP {resp.status_code}. "
+                f"Response: {detail or '(empty response)'}. "
+                "A 403 from a GitHub-hosted runner commonly indicates "
+                "the request is blocked by BookMyShow's edge protection."
+            )
+        try:
             return resp.json()
-        print(f"  HTTP {resp.status_code}")
-    except requests.RequestException as e:
-        print(f"  Request failed: {e}")
-    return None
+        except ValueError as exc:
+            raise RuntimeError(
+                "BookMyShow returned HTTP 200 but the response was not valid JSON."
+            ) from exc
+    except requests.RequestException as exc:
+        raise RuntimeError(f"BookMyShow request failed: {exc}") from exc
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -395,8 +407,10 @@ def send_email(subject, changes, shows, movie_info):
     frm = RESEND_FROM_EMAIL.strip() or "onboarding@resend.dev"
 
     if not api_key or not to:
-        print("  ⚠️  Skipping email — RESEND_API_KEY or RESEND_TO_EMAIL not set.")
-        return
+        raise RuntimeError(
+            "Email changes were detected, but RESEND_API_KEY or "
+            "RESEND_TO_EMAIL is missing from GitHub Actions secrets."
+        )
 
     now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
     movie_name = movie_info.get("name", "Movie")
@@ -563,8 +577,10 @@ def main():
         data = fetch_bms(event_code, dc, region_code,
                          region_slug_r, lat, lon, geohash)
         if not data:
-            print(f"  ⚠️  No data for date {dc or '(default)'}")
-            continue
+            raise RuntimeError(
+                f"No BookMyShow data was returned for date {dc or '(default)'}. "
+                "The run is incomplete; the saved baseline will not be changed."
+            )
 
         if movie_info["name"] == "Unknown":
             movie_info = parse_movie_info(data)
@@ -572,9 +588,11 @@ def main():
         all_dates.extend(parse_dates(data))
         all_shows.extend(parse_shows(data))
 
-    if not all_shows:
-        print("  ❌ No showtimes found.")
-        sys.exit(0)
+    if not all_shows and not all_dates:
+        raise RuntimeError(
+            "The API request completed, but no dates or showtimes could be parsed. "
+            "The response format may have changed; the saved baseline was not changed."
+        )
 
     print(f"  🎬 {movie_info['name']}  {movie_info['language']}")
 
@@ -622,4 +640,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except RuntimeError as exc:
+        print(f"\\n  ❌ CHECK FAILED: {exc}", file=sys.stderr)
+        sys.exit(1)
