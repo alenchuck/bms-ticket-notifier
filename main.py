@@ -24,9 +24,9 @@ CONFIG = {
         "BMS_URL",
         "https://in.bookmyshow.com/movies/koch/seat-layout/ET00526481/CETA/27732/20261211"
     ),
-    "dates": os.getenv("BMS_DATES", ""),          # comma-separated YYYYMMDD, empty = from URL
+    "dates": os.getenv("BMS_DATES", "20261217,20261218"),  # monitored dates
     "theatre": os.getenv("BMS_THEATRE", "CETA,NTTR"),  # venue names or codes, comma-separated
-    "time_period": os.getenv("BMS_TIME", ""),      # e.g. "evening,night", empty = all
+    "time_period": os.getenv("BMS_TIME", "night"),  # night shows only
 }
 
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
